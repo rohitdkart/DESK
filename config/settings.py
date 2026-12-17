@@ -39,6 +39,8 @@ INSTALLED_APPS = [
     "rest_framework",
     "apps.accounts",
     "apps.workspace",
+    "apps.issues",
+    
 ]
 
 AUTH_USER_MODEL = "accounts.User"
