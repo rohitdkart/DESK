@@ -40,6 +40,8 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.workspace",
     "apps.issues",
+    "apps.knowledge",
+    "django.contrib.postgres",
     
 ]
 
