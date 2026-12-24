@@ -41,6 +41,14 @@ class CommentVisibility(models.TextChoices):
     PUBLIC = "public", "Public"
     INTERNAL = "internal", "Internal"
 
+class Source(models.TextChoices):
+    WEB = "web", "Web"
+    MCP = "mcp", "MCP"
+    EMAIL = "email", "Email"
+    SYSTEM = "system", "System"
+
+
+MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024  # 10 MB
 
 class Issue(models.Model):
     app = models.ForeignKey(App, on_delete=models.PROTECT, related_name="issues")
@@ -124,9 +132,11 @@ class Issue(models.Model):
 
 class Comment(models.Model):
     issue = models.ForeignKey(Issue, on_delete=models.CASCADE, related_name="comments")
-    author = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="comments"
-    )
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="comments")
+    source = models.CharField(max_length=10, choices=Source.choices, default=Source.WEB)
+    edited_at = models.DateTimeField(null=True, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)  # soft delete
+    
     body = models.TextField()
     visibility = models.CharField(
         max_length=10, choices=CommentVisibility.choices, default=CommentVisibility.PUBLIC
@@ -139,6 +149,9 @@ class Comment(models.Model):
             models.CheckConstraint(
                 condition=Q(visibility__in=CommentVisibility.values),
                 name="comment_visibility_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(source__in=Source.values), name="comment_source_valid"
             ),
         ]
         indexes = [models.Index(fields=["issue", "created_at"], name="comment_issue_time_idx")]
@@ -216,5 +229,81 @@ class IssueRelation(models.Model):
                 fields=["from_issue"],
                 condition=Q(type="duplicate_of"),
                 name="uniq_one_duplicate_of",
+            ),
+        ]
+
+class ActivityLog(models.Model):
+    """Append-only history. Services only ever create rows."""
+
+    issue = models.ForeignKey(Issue, on_delete=models.CASCADE, related_name="activity")
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.PROTECT, related_name="+",
+    )
+    action = models.CharField(max_length=50)
+    changes = models.JSONField(default=dict, blank=True)
+    visibility = models.CharField(
+        max_length=10, choices=CommentVisibility.choices,
+        default=CommentVisibility.INTERNAL,
+    )
+    source = models.CharField(max_length=10, choices=Source.choices, default=Source.WEB)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "activity_logs"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(visibility__in=CommentVisibility.values),
+                name="activity_visibility_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(source__in=Source.values), name="activity_source_valid"
+            ),
+        ]
+        indexes = [models.Index(fields=["issue", "created_at"], name="activity_issue_time_idx")]
+
+
+class CommentMention(models.Model):
+    comment = models.ForeignKey(Comment, on_delete=models.CASCADE, related_name="mentions")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="mentions"
+    )
+
+    class Meta:
+        db_table = "comment_mentions"
+        constraints = [
+            models.UniqueConstraint(fields=["comment", "user"], name="uniq_comment_mention"),
+        ]
+
+
+class Attachment(models.Model):
+    issue = models.ForeignKey(Issue, on_delete=models.CASCADE, related_name="attachments")
+    comment = models.ForeignKey(
+        Comment, null=True, blank=True,
+        on_delete=models.CASCADE, related_name="attachments",
+    )
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    storage_key = models.CharField(max_length=255, unique=True)
+    filename = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=100)
+    size = models.PositiveIntegerField()
+    visibility = models.CharField(
+        max_length=10, choices=CommentVisibility.choices,
+        default=CommentVisibility.PUBLIC,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "attachments"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(size__gt=0, size__lte=MAX_ATTACHMENT_BYTES),
+                name="attachment_size_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(visibility__in=CommentVisibility.values),
+                name="attachment_visibility_valid",
             ),
         ]
