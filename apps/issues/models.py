@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.db import models
-from django.db.models import Q
-
+from django.db.models import F, Q
+from django.db.models.functions import Lower
 from apps.workspace.models import App
 
 
@@ -64,6 +64,16 @@ class Issue(models.Model):
         max_length=20, choices=IssueResolution.choices, blank=True, default=""
     )
     resolution_note = models.TextField(blank=True)  # public reason shown to the reporter
+    parent = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="sub_issues"
+    )
+    due_date = models.DateField(null=True, blank=True)
+    affected_url = models.URLField(max_length=500, blank=True)
+    reopen_count = models.PositiveIntegerField(default=0)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    labels = models.ManyToManyField(
+        "Label", through="IssueLabel", related_name="issues", blank=True
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -93,6 +103,9 @@ class Issue(models.Model):
                     | (~Q(status__in=[IssueStatus.DONE, IssueStatus.CANCELLED]) & Q(resolution=""))
                 ),
                 name="issue_resolution_consistent",
+            ),
+            models.CheckConstraint(
+                condition=~Q(parent=F("id")), name="issue_not_own_parent"
             ),
         ]
         indexes = [
@@ -132,3 +145,76 @@ class Comment(models.Model):
 
     def __str__(self):
         return f"{self.visibility} comment on {self.issue.key}"
+
+class Label(models.Model):
+    app = models.ForeignKey(App, on_delete=models.CASCADE, related_name="labels")
+    name = models.CharField(max_length=50)
+
+    class Meta:
+        db_table = "labels"
+        constraints = [
+            models.UniqueConstraint("app", Lower("name"), name="uniq_label_app_name"),
+        ]
+
+
+class IssueLabel(models.Model):
+    issue = models.ForeignKey(Issue, on_delete=models.CASCADE)
+    label = models.ForeignKey(Label, on_delete=models.CASCADE)
+
+    class Meta:
+        db_table = "issue_labels"
+        constraints = [
+            models.UniqueConstraint(fields=["issue", "label"], name="uniq_issue_label"),
+        ]
+
+
+class IssueSubscriber(models.Model):
+    issue = models.ForeignKey(Issue, on_delete=models.CASCADE, related_name="subscriptions")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="subscriptions",
+    )
+
+    class Meta:
+        db_table = "issue_subscribers"
+        constraints = [
+            models.UniqueConstraint(fields=["issue", "user"], name="uniq_issue_subscriber"),
+        ]
+
+
+class RelationType(models.TextChoices):
+    DUPLICATE_OF = "duplicate_of", "Duplicate of"
+    RELATED = "related", "Related"
+
+
+class IssueRelation(models.Model):
+    from_issue = models.ForeignKey(
+        Issue, on_delete=models.CASCADE, related_name="relations_from"
+    )
+    to_issue = models.ForeignKey(Issue, on_delete=models.CASCADE, related_name="relations_to")
+    type = models.CharField(max_length=20, choices=RelationType.choices)
+
+    class Meta:
+        db_table = "issue_relations"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(type__in=RelationType.values), name="relation_type_valid"
+            ),
+            models.CheckConstraint(
+                condition=~Q(from_issue=F("to_issue")), name="relation_not_self"
+            ),
+            # "related" has no direction, so store each pair once: lower id first
+            models.CheckConstraint(
+                condition=~Q(type="related") | Q(from_issue__lt=F("to_issue")),
+                name="relation_related_ordered",
+            ),
+            models.UniqueConstraint(
+                fields=["from_issue", "to_issue", "type"], name="uniq_relation"
+            ),
+            models.UniqueConstraint(
+                fields=["from_issue"],
+                condition=Q(type="duplicate_of"),
+                name="uniq_one_duplicate_of",
+            ),
+        ]
