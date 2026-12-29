@@ -1,5 +1,4 @@
 import pytest
-from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -8,20 +7,13 @@ from apps.knowledge.models import Workbook, WorkbookStatus
 from apps.knowledge.services import (
     WorkbookAlreadyPublished, WorkbookIncomplete, publish, save_draft,
 )
-from apps.workspace.models import App
 
 pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
-def author():
-    return get_user_model().objects.create_user(email="dev@example.com", password="pw12345!")
-
-
-@pytest.fixture
-def issue(author):
-    app = App.objects.create(key="CHK", name="Chakra", slug="chakra")
-    return create_issue(app=app, reporter=author, title="Login fails")
+def issue(author, chakra):
+    return create_issue(app=chakra, reporter=author, title="Login fails")
 
 
 FULL = dict(title="Login fix", summary="s", root_cause="r", fix="f")

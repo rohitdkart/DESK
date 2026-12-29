@@ -1,7 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.db import IntegrityError, connection, transaction
 
 from apps.issues.models import (
@@ -9,16 +8,6 @@ from apps.issues.models import (
 )
 from apps.issues.services import create_issue
 from apps.workspace.models import App
-
-
-@pytest.fixture
-def reporter(db):
-    return get_user_model().objects.create_user(email="rep@example.com", password="pw12345!")
-
-
-@pytest.fixture
-def chakra(db):
-    return App.objects.create(key="CHK", name="Chakra", slug="chakra")
 
 
 @pytest.mark.django_db

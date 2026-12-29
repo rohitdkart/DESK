@@ -1,5 +1,4 @@
 import pytest
-from django.contrib.auth import get_user_model
 
 from apps.authorization.policy import can
 from apps.authorization.querysets import comments_visible_to, issues_visible_to
@@ -10,15 +9,9 @@ from apps.workspace.models import App, AppMembership
 pytestmark = pytest.mark.django_db
 
 
-def make_user(name, **extra):
-    return get_user_model().objects.create_user(
-        email=f"{name}@example.com", password="test-pass-123", **extra
-    )
-
-
 @pytest.fixture
-def world():
-    chk = App.objects.create(key="CHK", name="Chakra", slug="chakra")
+def world(chakra, make_user):
+    chk = chakra
     abc = App.objects.create(key="ABC", name="Other", slug="other")
     alice, bob, dev = make_user("alice"), make_user("bob"), make_user("dev")
     AppMembership.objects.create(user=dev, app=chk, role="developer")
@@ -57,7 +50,7 @@ def test_reporter_never_sees_internal_comments(world):
     assert comments_visible_to(world["dev"]).count() == 2
 
 
-def test_inactive_and_superuser(world):
+def test_inactive_and_superuser(world, make_user):
     world["alice"].is_active = False
     assert not issues_visible_to(world["alice"]).exists()
     assert not comments_visible_to(world["alice"]).exists()

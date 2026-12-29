@@ -1,5 +1,7 @@
 from enum import StrEnum
 
+from apps.workspace.models import AppRole
+
 
 class Action(StrEnum):
     APP_MANAGE = "app.manage"
@@ -48,10 +50,10 @@ _DEVELOPER = _VIEWER | {
 }
 
 ROLE_ACTIONS = {
-    "maintainer": frozenset(Action),  # every action
-    "developer": _DEVELOPER,
-    "viewer": _VIEWER,
-    "reporter": frozenset(),  # own-issue rules come in B5.2
+    AppRole.MAINTAINER: frozenset(Action),  # every action
+    AppRole.DEVELOPER: _DEVELOPER,
+    AppRole.VIEWER: _VIEWER,
+    AppRole.REPORTER: frozenset(),
 }
 
 
