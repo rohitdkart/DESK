@@ -14,7 +14,7 @@ class AppRole(models.TextChoices):
 
 
 class App(models.Model):
-    """A product IMG maintains, e.g. Chakra (CHK)."""
+    
 
     key = models.CharField(
         max_length=5,
@@ -27,13 +27,26 @@ class App(models.Model):
     issue_counter = models.PositiveIntegerField(default=0)
     archived_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    ack_timeout_sev1_min = models.PositiveIntegerField(default=15)
+    ack_timeout_sev2_min = models.PositiveIntegerField(default=60)
+    ack_timeout_sev3_min = models.PositiveIntegerField(default=240)
 
     class Meta:
         db_table = "apps"
         constraints = [
-            models.CheckConstraint(
+
+                        models.CheckConstraint(
                 condition=Q(key__regex=APP_KEY_PATTERN),
                 name="apps_key_format",
+            ),
+
+                        models.CheckConstraint(
+                condition=Q(
+                    ack_timeout_sev1_min__gt=0,
+                    ack_timeout_sev2_min__gt=0,
+                    ack_timeout_sev3_min__gt=0,
+                ),
+                name="apps_ack_timeouts_positive",
             ),
         ]
 
@@ -42,7 +55,7 @@ class App(models.Model):
 
 
 class AppMembership(models.Model):
-    """Which role a user has in which App. One row per (user, app)."""
+    
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
