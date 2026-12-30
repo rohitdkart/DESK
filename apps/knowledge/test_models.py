@@ -12,30 +12,30 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
-def issue(author, chakra):
-    return create_issue(app=chakra, reporter=author, title="Login fails")
+def issue(user, app):
+    return create_issue(app=app, reporter=user, title="Login fails")
 
 
 FULL = dict(title="Login fix", summary="s", root_cause="r", fix="f")
 
 
-def test_db_allows_only_one_workbook_per_issue(issue, author):
-    Workbook.objects.create(issue=issue, author=author, title="a")
+def test_db_allows_only_one_workbook_per_issue(issue, user):
+    Workbook.objects.create(issue=issue, author=user, title="a")
     with pytest.raises(IntegrityError), transaction.atomic():
-        Workbook.objects.create(issue=issue, author=author, title="b")
+        Workbook.objects.create(issue=issue, author=user, title="b")
 
 
-def test_save_draft_creates_then_updates_the_same_row(issue, author):
-    first = save_draft(issue=issue, author=author, title="v1")
-    second = save_draft(issue=issue, author=author, title="v2", summary="more")
+def test_save_draft_creates_then_updates_the_same_row(issue, user):
+    first = save_draft(issue=issue, author=user, title="v1")
+    second = save_draft(issue=issue, author=user, title="v2", summary="more")
     assert first.pk == second.pk and Workbook.objects.count() == 1
     assert second.title == "v2" and second.status == WorkbookStatus.DRAFT
     assert second.published_at is None
 
 
-def test_array_and_json_fields_round_trip(issue, author):
+def test_array_and_json_fields_round_trip(issue, user):
     wb = save_draft(
-        issue=issue, author=author, title="t",
+        issue=issue, author=user, title="t",
         affected_components=["auth", "db"], links=[{"label": "PR", "url": "https://x.test/1"}],
     )
     wb.refresh_from_db()
@@ -44,36 +44,36 @@ def test_array_and_json_fields_round_trip(issue, author):
 
 
 @pytest.mark.parametrize("missing", ["summary", "root_cause", "fix"])
-def test_publish_requires_summary_root_cause_and_fix(issue, author, missing):
+def test_publish_requires_summary_root_cause_and_fix(issue, user, missing):
     fields = {**FULL, missing: "  "}
-    wb = save_draft(issue=issue, author=author, **fields)
+    wb = save_draft(issue=issue, author=user, **fields)
     with pytest.raises(WorkbookIncomplete):
         publish(workbook=wb)
     wb.refresh_from_db()
     assert wb.status == WorkbookStatus.DRAFT
 
 
-def test_publish_sets_status_and_timestamp(issue, author):
-    wb = publish(workbook=save_draft(issue=issue, author=author, **FULL))
+def test_publish_sets_status_and_timestamp(issue, user):
+    wb = publish(workbook=save_draft(issue=issue, author=user, **FULL))
     assert wb.status == WorkbookStatus.PUBLISHED and wb.published_at is not None
 
 
-def test_published_workbook_cannot_be_overwritten_as_draft(issue, author):
-    publish(workbook=save_draft(issue=issue, author=author, **FULL))
+def test_published_workbook_cannot_be_overwritten_as_draft(issue, user):
+    publish(workbook=save_draft(issue=issue, author=user, **FULL))
     with pytest.raises(WorkbookAlreadyPublished):
-        save_draft(issue=issue, author=author, **{**FULL, "title": "changed"})
+        save_draft(issue=issue, author=user, **{**FULL, "title": "changed"})
     assert Workbook.objects.get(issue=issue).title == "Login fix"
 
 
-def test_db_rejects_published_without_fix_even_if_service_is_bypassed(issue, author):
-    wb = save_draft(issue=issue, author=author, title="t", summary="s", root_cause="r")
+def test_db_rejects_published_without_fix_even_if_service_is_bypassed(issue, user):
+    wb = save_draft(issue=issue, author=user, title="t", summary="s", root_cause="r")
     with pytest.raises(IntegrityError), transaction.atomic():
         Workbook.objects.filter(pk=wb.pk).update(
             status=WorkbookStatus.PUBLISHED, published_at=timezone.now()
         )
 
 
-def test_db_rejects_draft_with_published_timestamp(issue, author):
-    wb = save_draft(issue=issue, author=author, title="t")
+def test_db_rejects_draft_with_published_timestamp(issue, user):
+    wb = save_draft(issue=issue, author=user, title="t")
     with pytest.raises(IntegrityError), transaction.atomic():
         Workbook.objects.filter(pk=wb.pk).update(published_at=timezone.now())

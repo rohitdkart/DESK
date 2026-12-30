@@ -4,14 +4,9 @@ from django.utils import timezone
 from apps.authorization.policy import can
 from apps.authorization.roles import Action
 from apps.issues.models import Issue
-from apps.workspace.models import App, AppMembership
+from apps.workspace.models import App
 
 pytestmark = pytest.mark.django_db
-
-
-@pytest.fixture
-def reporter(create_user):
-    return create_user("reporter@example.com")
 
 
 @pytest.fixture
@@ -29,12 +24,12 @@ def test_reporter_has_limited_rights_on_own_issue(reporter, issue):
 
 
 def test_stranger_cannot_view_the_issue(issue, make_user):
-    assert not can(make_user("x@example.com"), Action.ISSUE_VIEW, issue=issue)
+    assert not can(make_user("x"), Action.ISSUE_VIEW, issue=issue)
 
 
 def test_only_maintainer_can_triage(app, issue, make_user):
-    dev = make_user("dev@example.com", app, "developer")
-    lead = make_user("lead@example.com", app, "maintainer")
+    dev = make_user("dev", app, "developer")
+    lead = make_user("lead", app, "maintainer")
     assert can(dev, Action.ISSUE_UPDATE, issue=issue)
     assert not can(dev, Action.ISSUE_TRIAGE, issue=issue)
     assert can(lead, Action.ISSUE_TRIAGE, issue=issue)
@@ -42,7 +37,7 @@ def test_only_maintainer_can_triage(app, issue, make_user):
 
 def test_role_does_not_carry_to_another_app(issue, make_user):
     other = App.objects.create(key="ABC", name="Other", slug="other")
-    dev = make_user("dev@example.com", other, "developer")
+    dev = make_user("dev", other, "developer")
     assert not can(dev, Action.ISSUE_VIEW, issue=issue)
 
 
@@ -60,5 +55,5 @@ def test_anyone_can_report_only_on_an_open_app(app, reporter):
 
 
 def test_superuser_can_do_anything(issue, make_user):
-    admin = make_user("admin@example.com", is_superuser=True)
+    admin = make_user("admin", is_superuser=True)
     assert can(admin, Action.ISSUE_TRIAGE, issue=issue)

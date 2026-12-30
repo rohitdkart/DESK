@@ -11,25 +11,26 @@ from apps.workspace.models import App
 
 
 @pytest.mark.django_db
-def test_numbers_are_sequential_per_app(chakra, reporter):
+def test_numbers_are_sequential_per_app(app, reporter):
     other = App.objects.create(key="OMN", name="Channel i", slug="channel-i")
-    a = create_issue(app=chakra, reporter=reporter, title="a")
-    b = create_issue(app=chakra, reporter=reporter, title="b")
+    a = create_issue(app=app, reporter=reporter, title="a")
+    b = create_issue(app=app, reporter=reporter, title="b")
     c = create_issue(app=other, reporter=reporter, title="c")
     assert (a.key, b.key, c.key) == ("CHK-1", "CHK-2", "OMN-1")
 
 
 @pytest.mark.django_db
-def test_db_rejects_duplicate_number_in_same_app(chakra, reporter):
-    create_issue(app=chakra, reporter=reporter, title="a")
+def test_db_rejects_duplicate_number_in_same_app(app, reporter):
+    create_issue(app=app, reporter=reporter, title="a")
     with pytest.raises(IntegrityError), transaction.atomic():
-        Issue.objects.create(app=chakra, number=1, title="dup", type=IssueType.BUG, reporter=reporter)
+        Issue.objects.create(app=app, number=1, title="dup", type=IssueType.BUG, reporter=reporter)
 
 
 @pytest.mark.django_db
-def test_failed_creation_does_not_burn_a_number(chakra, reporter):
+def test_failed_creation_does_not_burn_a_number(app, reporter):
+    chakra = app
     with pytest.raises(IntegrityError), transaction.atomic():
-        create_issue(app=chakra, reporter=reporter, title="x", issue_type="not-a-type")
+        create_issue(app=app, reporter=reporter, title="x", issue_type="not-a-type")
     chakra.refresh_from_db()
     assert chakra.issue_counter == 0
 
@@ -48,8 +49,8 @@ def test_failed_creation_does_not_burn_a_number(chakra, reporter):
         (IssueStatus.TODO, "", "", True),
     ],
 )
-def test_resolution_rules(chakra, reporter, status, resolution, note, ok):
-    issue = create_issue(app=chakra, reporter=reporter, title="t")
+def test_resolution_rules(app, reporter, status, resolution, note, ok):
+    issue = create_issue(app=app, reporter=reporter, title="t")
     issue.status, issue.resolution, issue.resolution_note = status, resolution, note
     if ok:
         issue.save()
@@ -59,18 +60,18 @@ def test_resolution_rules(chakra, reporter, status, resolution, note, ok):
 
 
 @pytest.mark.django_db
-def test_comment_visibility_is_constrained(chakra, reporter):
-    issue = create_issue(app=chakra, reporter=reporter, title="t")
+def test_comment_visibility_is_constrained(app, reporter):
+    issue = create_issue(app=app, reporter=reporter, title="t")
     Comment.objects.create(issue=issue, author=reporter, body="hi", visibility="internal")
     with pytest.raises(IntegrityError), transaction.atomic():
         Comment.objects.create(issue=issue, author=reporter, body="x", visibility="secret")
 
 
 @pytest.mark.django_db(transaction=True)
-def test_concurrent_creates_get_unique_gapless_numbers(chakra, reporter):
+def test_concurrent_creates_get_unique_gapless_numbers(app, reporter):
     def make(i):
         try:
-            return create_issue(app=chakra, reporter=reporter, title=f"t{i}").number
+            return create_issue(app=app, reporter=reporter, title=f"t{i}").number
         finally:
             connection.close()  # each thread owns its DB connection
 

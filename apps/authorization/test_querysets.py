@@ -10,8 +10,8 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
-def world(chakra, make_user):
-    chk = chakra
+def world(app, make_user):
+    chk = app
     abc = App.objects.create(key="ABC", name="Other", slug="other")
     alice, bob, dev = make_user("alice"), make_user("bob"), make_user("dev")
     AppMembership.objects.create(user=dev, app=chk, role="developer")
