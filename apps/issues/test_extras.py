@@ -1,5 +1,4 @@
 import pytest
-from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 
 from apps.issues.models import (
@@ -8,18 +7,6 @@ from apps.issues.models import (
 from apps.workspace.models import App
 
 pytestmark = pytest.mark.django_db
-
-
-@pytest.fixture
-def user():
-    return get_user_model().objects.create_user(
-        email="dev@example.com", password="test-pass-123"
-    )
-
-
-@pytest.fixture
-def app():
-    return App.objects.create(key="CHK", name="Chakra", slug="chakra")
 
 
 @pytest.fixture

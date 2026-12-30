@@ -24,7 +24,7 @@ class App(models.Model):
     name = models.CharField(max_length=100)
     slug = models.SlugField(unique=True)
     accepts_reports = models.BooleanField(default=True)
-    issue_counter = models.PositiveIntegerField(default=0)  # used in step 2
+    issue_counter = models.PositiveIntegerField(default=0)
     archived_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
