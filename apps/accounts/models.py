@@ -85,3 +85,27 @@ class PersonalAccessToken(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.token_prefix}…)"
+
+class OtpPurpose(models.TextChoices):
+    VERIFY_EMAIL = "verify_email", "Verify email"
+    RESET_PASSWORD = "reset_password", "Reset password"
+
+
+class EmailOTP(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="otps"
+    )
+    purpose = models.CharField(max_length=20, choices=OtpPurpose.choices)
+    code_hash = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "email_otps"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(attempts__lte=5), name="otp_attempts_limit"
+            ),
+        ]
