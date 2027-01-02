@@ -27,6 +27,15 @@ ACTION_FOR_KIND = {
     TransitionKind.WORK: Action.ISSUE_UPDATE,
     TransitionKind.REOPEN: Action.ISSUE_REOPEN,
 }
+UNSET = object()  # "leave unchanged", because assignee=None means "unassign"
+
+
+def _lock_visible_issue(actor, issue):
+    """Lock the row, looking only among issues this user is allowed to see."""
+    locked = issues_visible_to(actor).select_for_update().filter(pk=issue.pk).first()
+    if locked is None:
+        raise errors.NotFound("Issue not found.")
+    return locked
 
 
 @transaction.atomic
@@ -79,10 +88,7 @@ def change_status(*, actor, issue, status, note="", source=Source.WEB):
 
     `note` is shown to the reporter. It is required to cancel or reopen.
     """
-    # Lock the row, looking only among issues this user is allowed to see.
-    locked = issues_visible_to(actor).select_for_update().filter(pk=issue.pk).first()
-    if locked is None:
-        raise errors.NotFound("Issue not found.")
+    locked = _lock_visible_issue(actor, issue)
     if status not in IssueStatus.values:
         raise errors.ValidationFailed("Unknown status.")
 
@@ -128,4 +134,71 @@ def change_status(*, actor, issue, status, note="", source=Source.WEB):
         visibility=CommentVisibility.INTERNAL if internal else CommentVisibility.PUBLIC,
         source=source,
     )
+    return locked
+
+
+@transaction.atomic
+def add_comment(
+    *, actor, issue, body, visibility=CommentVisibility.PUBLIC, source=Source.WEB
+):
+    """Add a public reply or an internal note."""
+    locked = _lock_visible_issue(actor, issue)
+    if visibility not in CommentVisibility.values:
+        raise errors.ValidationFailed("Unknown visibility.")
+    action = (
+        Action.COMMENT_CREATE_INTERNAL
+        if visibility == CommentVisibility.INTERNAL
+        else Action.COMMENT_CREATE_PUBLIC
+    )
+    if not can(actor, action, issue=locked):
+        raise errors.PermissionDenied("You cannot add this comment.")
+    body = body.strip()
+    if not body:
+        raise errors.ValidationFailed("A comment cannot be empty.")
+
+    comment = Comment.objects.create(
+        issue=locked, author=actor, body=body, visibility=visibility, source=source
+    )
+    ActivityLog.objects.create(
+        issue=locked,
+        actor=actor,
+        action="comment.added",
+        changes={"comment_id": comment.pk},
+        visibility=visibility,
+        source=source,
+    )
+    return comment
+
+
+@transaction.atomic
+def update_issue(*, actor, issue, assignee=UNSET, priority=UNSET, source=Source.WEB):
+    """Change the assignee and/or the priority."""
+    locked = _lock_visible_issue(actor, issue)
+    if not can(actor, Action.ISSUE_UPDATE, issue=locked):
+        raise errors.PermissionDenied("You cannot update this issue.")
+
+    changes = {}
+    if assignee is not UNSET:
+        new_id = assignee.pk if assignee else None
+        if new_id != locked.assignee_id:
+            if assignee and not can(assignee, Action.ISSUE_UPDATE, issue=locked):
+                raise errors.ValidationFailed("This user cannot be assigned here.")
+            changes["assignee"] = [locked.assignee_id, new_id]
+            locked.assignee = assignee
+    if priority is not UNSET and priority != locked.priority:
+        if priority not in IssuePriority.values:
+            raise errors.ValidationFailed("Unknown priority.")
+        changes["priority"] = [locked.priority, int(priority)]
+        locked.priority = priority
+
+    if changes:
+        locked.save()
+        ActivityLog.objects.create(
+            issue=locked,
+            actor=actor,
+            action="issue.updated",
+            changes=changes,
+            visibility=CommentVisibility.INTERNAL,
+            source=source,
+        )
     return locked
